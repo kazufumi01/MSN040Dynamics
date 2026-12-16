@@ -38,9 +38,40 @@ bool DynamicsProcessor::isBusesLayoutSupported (const BusesLayout& l) const
         && (l.getMainInputChannelSet() == juce::AudioChannelSet::stereo() || l.getMainInputChannelSet() == juce::AudioChannelSet::mono());
 }
 
+bool DynamicsProcessor::toolFree (const char* id) const
+{
+    if (isMyMix()) return true;
+    const auto& m = mission();
+    const juce::String s (id);
+    if (s == pid::thr) return m.freeThr;
+    if (s == pid::ratio) return m.freeRatio;
+    if (s == pid::knee) return m.freeKnee;
+    if (s == pid::attack) return m.freeAttack;
+    if (s == pid::release) return m.freeRelease;
+    if (s == pid::makeup) return m.freeMakeup;
+    return true;
+}
+
+// the value the audio uses: in Lessons a locked tool is held at the mission value, whatever the host or the knob says
+float DynamicsProcessor::effective (const char* id) const
+{
+    const float v = apvts.getRawParameterValue (id)->load();
+    if (isMyMix()) return v;
+    const auto& m = mission(); const juce::String s (id);
+    if (s == pid::thr && ! m.freeThr) return m.thr;
+    if (s == pid::ratio && ! m.freeRatio) return m.ratio;
+    if (s == pid::knee && ! m.freeKnee) return m.knee;
+    if (s == pid::attack && ! m.freeAttack) return m.attack;
+    if (s == pid::release && ! m.freeRelease) return m.release;
+    if (s == pid::makeup && ! m.freeMakeup) return m.makeup;
+    return v;
+}
+
+float DynamicsProcessor::effectiveMakeupDb() const { return effective (pid::makeup); }
+
 jpk::dyn::Params DynamicsProcessor::currentParams() const
 {
-    auto v = [this] (const char* id) { return (double) apvts.getRawParameterValue (id)->load(); };
+    auto v = [this] (const char* id) { return (double) effective (id); };
     jpk::dyn::Params p;
     p.threshold = v (pid::thr); p.ratio = v (pid::ratio); p.knee = v (pid::knee);
     p.attack = v (pid::attack); p.release = v (pid::release);
@@ -58,7 +89,13 @@ void DynamicsProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     const int n = std::max (16, samplesPerBlock);
     inBuf.setSize (2, n); outBuf.setSize (2, n);
     grBuf.assign ((size_t) n, 0.0f);
-    makeupGain = juce::Decibels::decibelsToGain (apvts.getRawParameterValue (pid::makeup)->load());
+    makeupGain = juce::Decibels::decibelsToGain (effectiveMakeupDb());
+    synth.prepare (sr); synth.setVariation (getStyle());
+    ringA.assign ((size_t) (sr * 6.5), 0.0); ringB.assign ((size_t) (sr * 6.5), 0.0);
+    for (int c = 0; c < 2; ++c) { kwIn[c].prepare (sr); kwOut[c].prepare (sr); }
+    resetLoopLevel();
+    demoBuf.setSize (2, n); hitList.reserve (512); fade = 0.0f;
+    bypassUsed = false;
     sinceReading = 0;
 }
 
@@ -70,11 +107,21 @@ void DynamicsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     if (core == nullptr || n > inBuf.getNumSamples())   // host sent a bigger block than announced: stay safe and pass through
         return;
 
-    // mono in is duplicated to both sides
-    inBuf.copyFrom (0, 0, buffer, 0, 0, n);
-    inBuf.copyFrom (1, 0, buffer, nCh > 1 ? 1 : 0, 0, n);
+    const bool lessons = ! isMyMix();
+    if (lessons)
+    {
+        renderDemo (n);   // Lessons: the built-in demo loop replaces the input
+        if (! playing.load() && fade <= 0.0f) { buffer.clear(); return; }
+        for (int c = 0; c < 2; ++c) inBuf.copyFrom (c, 0, demoBuf, c, 0, n);
+    }
+    else
+    {   // mono in is duplicated to both sides
+        inBuf.copyFrom (0, 0, buffer, 0, 0, n);
+        inBuf.copyFrom (1, 0, buffer, nCh > 1 ? 1 : 0, 0, n);
+    }
 
     const bool bypass = apvts.getRawParameterValue (pid::bypass)->load() > 0.5f;
+    if (lessons && bypass) bypassUsed = true;
     if (bypass)
     {
         for (int c = 0; c < 2; ++c) outBuf.copyFrom (c, 0, inBuf, c, 0, n);
@@ -87,7 +134,7 @@ void DynamicsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         core->run (inBuf.getReadPointer (0), inBuf.getReadPointer (1), outBuf.getWritePointer (0), outBuf.getWritePointer (1), n, nullptr, nullptr, taps);
 
         // makeup: 20 ms one-pole smoothing; exactly 1.0 (no multiplication) when it is 0 dB
-        const float target = juce::Decibels::decibelsToGain (apvts.getRawParameterValue (pid::makeup)->load());
+        const float target = juce::Decibels::decibelsToGain (effectiveMakeupDb());
         const float a = (float) std::exp (-1.0 / (0.020 * sr));
         if (makeupGain != 1.0f || target != 1.0f)
         {
@@ -108,11 +155,14 @@ void DynamicsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     {
         sinceReading = 0;
         const auto r = meter.result();
+        if (lessons && mission().drumsOnly) updateOnsets();
         const juce::SpinLock::ScopedTryLockType tl (readLock);
-        if (tl.isLocked()) lastReading = r;
+        if (tl.isLocked()) { lastReading = r; lastOnsets = onsetNow; }
     }
+    if (lessons && bypass) resetLoopLevel();
+    else if (lessons) measureLoopLevel (n);   // out − in loudness over one whole loop (mission 1-4 / 2-3)
 
-    if (compareHeld.load() && ! bypass)   // the input, brought to the loudness of the output so that "louder" does not win
+    if (compareHeld.load() && ! bypass && ! lessons)   // the input, brought to the loudness of the output so that "louder" does not win
     {
         lm.measure (outBuf, inBuf, 2, n);
         lm.apply (inBuf, 2, n, apvts.getRawParameterValue (pid::matchLvl)->load() > 0.5f);
@@ -124,6 +174,36 @@ void DynamicsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
 static const std::initializer_list<const char*> kToolIds { pid::thr, pid::ratio, pid::knee, pid::attack, pid::release, pid::makeup, pid::bypass };
 
+void DynamicsProcessor::measureLoopLevel (int n)
+{
+    const int len = std::min ((int) ringA.size(), synth.loopLength());
+    for (int i = 0; i < n; ++i)
+    {
+        double ea = 0.0, eb = 0.0;
+        for (int c = 0; c < 2; ++c)
+        {
+            const double ya = kwIn[c].process (inBuf.getSample (c, i)), yb = kwOut[c].process (outBuf.getSample (c, i));
+            ea += ya * ya; eb += yb * yb;
+        }
+        if (ringPos >= len) ringPos = 0;
+        sumA += ea - ringA[(size_t) ringPos]; sumB += eb - ringB[(size_t) ringPos];
+        ringA[(size_t) ringPos] = ea; ringB[(size_t) ringPos] = eb; ++ringPos;
+    }
+    levelFilled = std::min (len, levelFilled.load() + n);
+    if (levelFilled.load() >= len && sumA > 1.0e-9 && sumB > 1.0e-9)
+        levelDiff = (float) (10.0 * std::log10 (std::max (1.0e-12, sumB) / std::max (1.0e-12, sumA)));
+}
+
+void DynamicsProcessor::resetTools()
+{
+    const auto& m = mission();
+    auto put = [this] (const char* id, float plain) { if (auto* q = apvts.getParameter (id)) q->setValueNotifyingHost (q->convertTo0to1 (plain)); };
+    put (pid::thr, m.thr); put (pid::ratio, m.ratio); put (pid::knee, m.knee);
+    put (pid::attack, m.attack); put (pid::release, m.release); put (pid::makeup, m.makeup);
+    if (auto* q = apvts.getParameter (pid::bypass)) q->setValueNotifyingHost (0.0f);
+    hints.reset(); hasJudged = false; bypassUsed = false; resetPending = true;
+}
+
 void DynamicsProcessor::setMode (jpk::lab::Mode m)
 {
     if (m == getMode()) return;
@@ -132,14 +212,114 @@ void DynamicsProcessor::setMode (jpk::lab::Mode m)
     {
         jpk::lab::MyMixSnapshot::save (apvts, uiState, kToolIds);
         modeA = 1; uiState.setProperty ("mode", 1, nullptr);
-        for (auto* id : kToolIds)   // lessons start from the defaults (Ratio 1:1 = untouched)
-            if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->getDefaultValue());
+        resetTools();
     }
     else
     {
         modeA = 0; uiState.setProperty ("mode", 0, nullptr);
+        playing = false; hasJudged = false;
         jpk::lab::MyMixSnapshot::restore (apvts, uiState);
     }
+}
+
+void DynamicsProcessor::setMission (int idx)
+{
+    idx = juce::jlimit (0, (int) dm::missions().size() - 1, idx);
+    uiState.setProperty ("mission", idx, nullptr); missionA = idx;
+    resetTools();
+}
+
+void DynamicsProcessor::setStyle (int s)
+{
+    s = juce::jlimit (0, StemSynth::kNumVariations - 1, s);
+    uiState.setProperty ("style", s, nullptr); styleA = s;
+    resetTools();
+}
+
+void DynamicsProcessor::retry() { resetTools(); }
+
+void DynamicsProcessor::openHint()
+{
+    if (! hints.canOpenMore()) return;
+    progress.noteHints (mission().code, hints.openNext());
+}
+
+// ---- demo source (audio thread). Product-side level variation: the second bar of the loop is 4 dB lower, so there is something to compress.
+void DynamicsProcessor::renderDemo (int n)
+{
+    if (restartDemo.exchange (false) || resetPending.exchange (false) || synth.currentVariation() != styleA.load())
+    {
+        synth.setVariation (styleA.load()); synth.resetPosition(); meter.reset(); lm.reset(); resetLoopLevel(); fade = 0.0f;
+    }
+    const bool drums = mission().drumsOnly;
+    const float scale = drums ? 0.7f : 0.5f;
+    const float step = 1.0f / (float) (0.020 * sr), tgt = playing.load() ? 1.0f : 0.0f;
+    const int len = synth.loopLength(); const long long pos0 = synth.position();
+    auto* dl = demoBuf.getWritePointer (0); auto* dr = demoBuf.getWritePointer (1);
+    float l[4], r[4];
+    for (int i = 0; i < n; ++i)
+    {
+        fade += juce::jlimit (-step, step, tgt - fade);
+        synth.getSampleFrame (i, l, r);
+        const float sl = drums ? l[0] + l[2] : l[0] + l[1] + l[2] + l[3];
+        const float sr_ = drums ? r[0] + r[2] : r[0] + r[1] + r[2] + r[3];
+        const float g = scale * fade * (((pos0 + i) % len) >= len / 2 ? 0.631f : 1.0f);
+        dl[i] = sl * g; dr[i] = sr_ * g;
+    }
+    if (playing.load() || fade > 0.0f) synth.advance (n);
+}
+
+// kick hits (the beat grid) in meter-sample numbers for the last ~6 s
+void DynamicsProcessor::updateOnsets()
+{
+    hitList.clear();
+    const long long now = (long long) meter.position(), len = synth.loopLength();
+    const int v = synth.currentVariation();
+    const double beatS = 60.0 / StemSynth::kBpms[v];
+    const long long startAbs = now - synth.position();
+    for (int k = -3; k <= 1; ++k)
+        for (double b : StemSynth::kKickBeats[v])
+        {
+            if (b < 0.0) continue;
+            const long long a = startAbs + k * len + (long long) std::llround (b * beatS * sr);
+            if (a >= 0 && a <= now) hitList.push_back ((uint64_t) a);
+        }
+    onsetNow = meter.onsets (hitList);
+}
+
+jpk::lab::ScoreResult DynamicsProcessor::currentScore() const
+{
+    using namespace jpk::lab;
+    const auto r = reading(); const auto on = onsetReading(); const auto& m = mission();
+    const float s = toleranceScale (getLevel());
+    const bool bypass = apvts.getRawParameterValue (pid::bypass)->load() > 0.5f;
+    std::vector<Criterion> c; bool valid = r.valid;
+    for (const auto& g : m.goals)
+    {
+        Criterion k; k.name = g.name; k.unit = g.unit; k.reference = g.ref; k.tolerance = g.tol * s;
+        switch (g.m)
+        {
+            case dm::Metric::GRpk:        k.yours = r.grPk; break;
+            case dm::Metric::Active:      k.yours = r.activePct; break;
+            case dm::Metric::RangeShrink: k.yours = r.rangeShrink(); break;
+            case dm::Metric::HeadThrough: k.yours = on.headThrough; valid = valid && on.valid; break;
+            case dm::Metric::Recovery:    k.yours = on.recoveryDb;   valid = valid && on.valid; break;
+            case dm::Metric::LevelDiff:   k.yours = levelDiffDb();   valid = valid && ! bypass && levelDiffValid(); break;
+        }
+        c.push_back (k);
+    }
+    if (m.needsBypass)
+    {
+        Criterion k; k.name = { "Bypassで聴き比べた", "Compared with Bypass" }; k.unit = ""; k.reference = 1.0f; k.tolerance = 0.5f;
+        k.yours = bypassUsed.load() ? 1.0f : 0.0f; c.push_back (k);
+    }
+    return ScoreResult::from (c, valid);
+}
+
+void DynamicsProcessor::judge()
+{
+    judged = currentScore(); hasJudged = true;
+    if (judged.valid && judged.passed) progress.markPassed (mission().code);
 }
 
 std::vector<jpk::lab::GuideItem> DynamicsProcessor::guideItems() const
@@ -201,7 +381,9 @@ void DynamicsProcessor::setStateInformation (const void* data, int size)
     // My Mix is what a DAW session opens in (also when it was saved in Lessons: your values come back from the snapshot).
     const auto startMode = jpk::lab::ModePrefs::startMode (wrapperType == wrapperType_Standalone);
     modeA = (int) startMode; uiState.setProperty ("mode", (int) startMode, nullptr);
-    compareHeld = false;
+    compareHeld = false; playing = false;
+    missionA = juce::jlimit (0, 6, (int) uiState.getProperty ("mission", 0));
+    styleA = juce::jlimit (0, StemSynth::kNumVariations - 1, (int) uiState.getProperty ("style", 0));
     if (startMode == jpk::lab::Mode::MyMix) jpk::lab::MyMixSnapshot::restore (apvts, uiState);
     else if (! jpk::lab::MyMixSnapshot::has (uiState)) jpk::lab::MyMixSnapshot::save (apvts, uiState, kToolIds);
 }

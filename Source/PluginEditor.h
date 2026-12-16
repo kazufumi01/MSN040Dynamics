@@ -18,9 +18,12 @@ private:
     DynamicsProcessor& proc;
     std::array<Knob, 6> knobs;
     juce::ToggleButton bypass { "Bypass" }, compare { "Hear input (level matched)" }, lessons { "Lessons" };
-    juce::ComboBox role;
+    juce::ComboBox role, missionBox, styleBox, levelBox;
+    juce::TextButton play { "Play" }, judgeBtn { "Judge" }, hintBtn { "Hint" }, retryBtn { "Retry" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt;
     std::vector<jpk::lab::GuideItem> guide;
     float grDb = 0.0f;
+    bool lastLessons = false;
     juce::Rectangle<int> guideArea;
+    void syncLessonsUi();
 };

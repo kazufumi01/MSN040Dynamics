@@ -6,6 +6,8 @@
 #include "LevelMatch.h"
 #include "LabMission.h"
 #include "MyMix.h"
+#include "StemSynth.h"
+#include "Missions.h"
 
 namespace pid
 {
@@ -47,7 +49,7 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     juce::ValueTree uiState { "UI" };
 
-    // My Mix = a real compressor on your own track. Lessons (missions) arrive in a later stage.
+    // My Mix = a real compressor on your own track. Lessons = the 7 missions on a built-in demo loop.
     jpk::lab::Mode getMode() const { return modeA.load() == 0 ? jpk::lab::Mode::MyMix : jpk::lab::Mode::Lessons; }
     bool isMyMix() const { return modeA.load() == 0; }
     void setMode (jpk::lab::Mode m);
@@ -59,26 +61,65 @@ public:
     bool isJapanese() const { return (bool) uiState.getProperty ("ja", true); }
     void setJapanese (bool ja) { uiState.setProperty ("ja", ja, nullptr); }
 
+    // ---- Lessons (message thread unless noted) ----
+    int getMission() const { return missionA.load(); }
+    void setMission (int idx);
+    int getStyle() const { return styleA.load(); }
+    void setStyle (int s);                       // another demo loop; tools go back to the start values
+    void retry();                                // same material, tools back to the start values
+    int getLevel() const { return jpk::lab::clampLevel ((int) uiState.getProperty ("level", 0)); }
+    void setLevel (int l) { uiState.setProperty ("level", jpk::lab::clampLevel (l), nullptr); hasJudged = false; }
+    bool isPlaying() const { return playing.load(); }
+    void setPlaying (bool p) { if (p && ! playing.load()) restartDemo = true; playing = p; }
+    const dm::Mission& mission() const { return dm::missionAt (getMission()); }
+    bool toolFree (const char* id) const;        // false = locked by the mission (Lessons only)
+    jpk::lab::ScoreResult currentScore() const;  // from what is measured now
+    void judge();                                // takes the snapshot shown in the result window
+    jpk::lab::ScoreResult judged; bool hasJudged = false;
+    jpk::lab::HintLadder hints;
+    void openHint();
+    jpk::lab::Progress& getProgress() { return progress; }
+    bool bypassWasUsed() const { return bypassUsed.load(); }
+    float levelDiffDb() const { return levelDiff.load(); }   // dB, out − in, K-weighted, over exactly one loop of the demo
+    bool levelDiffValid() const { return levelFilled.load() >= synth.loopLength(); }
+
     /** Message thread: the latest numbers (published by the audio thread about 10 times a second). */
     jpk::dyn::DynMeter::Result reading() const { const juce::SpinLock::ScopedLockType sl (readLock); return lastReading; }
     float grNowDb() const { return grNow.load(); }
+    jpk::dyn::DynMeter::OnsetResult onsetReading() const { const juce::SpinLock::ScopedLockType sl (readLock); return lastOnsets; }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     jpk::dyn::Params currentParams() const;
+    float effectiveMakeupDb() const;
+    float effective (const char* id) const;      // parameter value with the mission's locks applied (audio thread)
+    void resetTools();
+    void renderDemo (int n);
+    void updateOnsets();
 
-    std::atomic<int> modeA { 0 };
+    std::atomic<int> modeA { 0 }, missionA { 0 }, styleA { 0 };
     double sr = 48000.0;
     std::unique_ptr<jpk::dyn::Core> core;
     jpk::dyn::DynMeter meter;
     jpk::LevelMatch lm;
-    juce::AudioBuffer<float> inBuf, outBuf;
+    juce::AudioBuffer<float> inBuf, outBuf, demoBuf;
     std::vector<float> grBuf;
     float makeupGain = 1.0f;
     int sinceReading = 0;
     mutable juce::SpinLock readLock;
     jpk::dyn::DynMeter::Result lastReading;
     std::atomic<float> grNow { 0.0f };
+    jpk::dyn::DynMeter::OnsetResult lastOnsets, onsetNow;
+    StemSynth synth;
+    std::vector<uint64_t> hitList;
+    std::atomic<bool> playing { false }, restartDemo { false }, bypassUsed { false }, resetPending { false };
+    float fade = 0.0f;
+    std::vector<double> ringA, ringB; double sumA = 0.0, sumB = 0.0; int ringPos = 0;
+    std::atomic<int> levelFilled { 0 }; std::atomic<float> levelDiff { 0.0f };
+    meter::KWeighting kwIn[2], kwOut[2];
+    void measureLoopLevel (int n);
+    void resetLoopLevel() { std::fill (ringA.begin(), ringA.end(), 0.0); std::fill (ringB.begin(), ringB.end(), 0.0); sumA = sumB = 0.0; ringPos = 0; levelFilled = 0; levelDiff = 0.0f; for (int c = 0; c < 2; ++c) { kwIn[c].reset(); kwOut[c].reset(); } }
+    jpk::lab::Progress progress { uiState, "MSN040Dynamics" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DynamicsProcessor)
 };
