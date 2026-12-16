@@ -4,7 +4,7 @@
 - 最終更新：2026-12-17（Claude）
 - バージョン：0.1.4（段階5：素材校正）／jpk-lab-core 0.1.8（LabLookAndFeel.h 追加。0.1.6 まで push 済み、0.1.7 はコミット済み・push 未、0.1.8 は未コミット）
 - 済んだこと：段階5（全ミッション×5スタイルで開始不合格・答え合格を実測）。段階4（GRトレース・変換カーブ・新レイアウト、画面確認用 test/shots.sh）。段階3（練習モード7ミッション・判定・ヒント・ロック・最小UI）。段階2＝骨組み、8パラメータ、DSP 統合、My Mix（スナップショット・状態保存・入力試聴）、ガイドランプ、最小エディタ、`test/run.sh`（processor テスト）
-- ビルド：Mac `./build.sh --native --no-copy` と `test/run.sh` の結果は下の作業ログ／報告を参照。auval・DAW 実機・Windows は未確認
+- ビルド：Mac `./build.sh --native --no-copy` 成功。AU は auval 合格（12/17、Ms40 Jpkl）。AU/VST3 を ~/Library/Audio/Plug-Ins へ導入済み。DAW 実機・Windows は未確認
 - 次にやること：段階6 DAW 実機確認（耳での数値の妥当性、auval、Windows 含む）。その後 push・リリース
 - 注意：コミット済みは段階4まで（1487fe2、push 未承認）。段階5は未コミット。core 0.1.8 は push 済み。LabLookAndFeel と StemSynth の BPM/キックオンセット getter は core 側に追加予定（追加のみ）
 
