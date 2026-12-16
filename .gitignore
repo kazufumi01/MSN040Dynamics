@@ -6,3 +6,4 @@ dist/
 .backup-*/
 test/build/
 ref/
+test/shots/

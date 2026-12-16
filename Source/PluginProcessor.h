@@ -86,16 +86,22 @@ public:
     /** Message thread: the latest numbers (published by the audio thread about 10 times a second). */
     jpk::dyn::DynMeter::Result reading() const { const juce::SpinLock::ScopedLockType sl (readLock); return lastReading; }
     float grNowDb() const { return grNow.load(); }
+    float effective2 (const char* id) const { return effective (id); }   // the value the audio uses (locks applied)
+    float latestInputDb() const { return trIn[(size_t) ((trPos.load() + kTrace - 1) % kTrace)].load(); }
+    /** Message thread: the last 6 s in 10 ms steps, oldest first. in/out: peak level dBFS, gr: largest gain reduction dB. */
+    static constexpr int kTrace = 600;
+    void copyTrace (std::array<float, kTrace>& gr, std::array<float, kTrace>& in, std::array<float, kTrace>& out) const;
     jpk::dyn::DynMeter::OnsetResult onsetReading() const { const juce::SpinLock::ScopedLockType sl (readLock); return lastOnsets; }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     jpk::dyn::Params currentParams() const;
     float effectiveMakeupDb() const;
-    float effective (const char* id) const;      // parameter value with the mission's locks applied (audio thread)
+    float effective (const char* id) const;      // parameter value with the mission's locks applied
     void resetTools();
     void renderDemo (int n);
     void updateOnsets();
+    void pushTrace (int n);
 
     std::atomic<int> modeA { 0 }, missionA { 0 }, styleA { 0 };
     double sr = 48000.0;
@@ -114,6 +120,9 @@ private:
     std::vector<uint64_t> hitList;
     std::atomic<bool> playing { false }, restartDemo { false }, bypassUsed { false }, resetPending { false };
     float fade = 0.0f;
+    std::array<std::atomic<float>, kTrace> trGr, trIn, trOut;
+    std::atomic<int> trPos { 0 };
+    int trCount = 0; float accGr = 0.0f, accIn = 0.0f, accOut = 0.0f;
     std::vector<double> ringA, ringB; double sumA = 0.0, sumB = 0.0; int ringPos = 0;
     std::atomic<int> levelFilled { 0 }; std::atomic<float> levelDiff { 0.0f };
     meter::KWeighting kwIn[2], kwOut[2];

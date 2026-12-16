@@ -94,6 +94,8 @@ void DynamicsProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     ringA.assign ((size_t) (sr * 6.5), 0.0); ringB.assign ((size_t) (sr * 6.5), 0.0);
     for (int c = 0; c < 2; ++c) { kwIn[c].prepare (sr); kwOut[c].prepare (sr); }
     resetLoopLevel();
+    for (int i = 0; i < kTrace; ++i) { trGr[(size_t) i] = 0.0f; trIn[(size_t) i] = -90.0f; trOut[(size_t) i] = -90.0f; }
+    trPos = 0; trCount = 0; accGr = accIn = accOut = 0.0f;
     demoBuf.setSize (2, n); hitList.reserve (512); fade = 0.0f;
     bypassUsed = false;
     sinceReading = 0;
@@ -150,6 +152,7 @@ void DynamicsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
     meter.push (inBuf.getReadPointer (0), inBuf.getReadPointer (1), outBuf.getReadPointer (0), outBuf.getReadPointer (1), grBuf.data(), n);
     grNow.store (grBuf[(size_t) n - 1]);
+    pushTrace (n);
     sinceReading += n;
     if (sinceReading >= (int) (sr * 0.1))
     {
@@ -173,6 +176,36 @@ void DynamicsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 }
 
 static const std::initializer_list<const char*> kToolIds { pid::thr, pid::ratio, pid::knee, pid::attack, pid::release, pid::makeup, pid::bypass };
+
+void DynamicsProcessor::pushTrace (int n)
+{
+    const int step = std::max (1, (int) (sr * 0.010));
+    auto* il = inBuf.getReadPointer (0); auto* ir = inBuf.getReadPointer (1);
+    auto* ol = outBuf.getReadPointer (0); auto* orr = outBuf.getReadPointer (1);
+    for (int i = 0; i < n; ++i)
+    {
+        accGr = std::max (accGr, grBuf[(size_t) i]);
+        accIn = std::max (accIn, std::max (std::abs (il[i]), std::abs (ir[i])));
+        accOut = std::max (accOut, std::max (std::abs (ol[i]), std::abs (orr[i])));
+        if (++trCount >= step)
+        {
+            const int p = trPos.load();
+            trGr[(size_t) p].store (accGr); trIn[(size_t) p].store (juce::Decibels::gainToDecibels (accIn, -90.0f)); trOut[(size_t) p].store (juce::Decibels::gainToDecibels (accOut, -90.0f));
+            trPos.store ((p + 1) % kTrace);
+            trCount = 0; accGr = accIn = accOut = 0.0f;
+        }
+    }
+}
+
+void DynamicsProcessor::copyTrace (std::array<float, kTrace>& gr, std::array<float, kTrace>& in, std::array<float, kTrace>& out) const
+{
+    const int p = trPos.load();
+    for (int i = 0; i < kTrace; ++i)
+    {
+        const size_t k = (size_t) ((p + i) % kTrace);
+        gr[(size_t) i] = trGr[k].load(); in[(size_t) i] = trIn[k].load(); out[(size_t) i] = trOut[k].load();
+    }
+}
 
 void DynamicsProcessor::measureLoopLevel (int n)
 {
@@ -389,4 +422,3 @@ void DynamicsProcessor::setStateInformation (const void* data, int size)
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new DynamicsProcessor(); }
-juce::AudioProcessorEditor* DynamicsProcessor::createEditor() { return new DynamicsEditor (*this); }
