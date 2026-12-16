@@ -156,17 +156,21 @@ int main()
             }
             std::printf ("%s\n", row.c_str());
         }
-        std::printf ("  sweep 1-2 (ratio -> RANGE shrink dB), thr -18\n");
+        std::printf ("  sweep 1-2 (ratio -> GRpk dB), thr -18, goal 6.0 +- 0.8\n");
         for (int st = 0; st < 5; ++st)
         {
-            DynamicsProcessor p; fresh (p, 1); p.setStyle (st); p.setPlaying (true);
-            std::string row = "    style " + std::to_string (st) + ":";
+            DynamicsProcessor p; fresh (p, 1); p.setStyle (st); p.setLevel (2); p.setPlaying (true);
+            std::string row = "    style " + std::to_string (st) + ":"; float best = 0.0f, bestR = 0.0f;
             for (float ra : { 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f, 12.0f })
             {
                 setP (p, pid::ratio, ra); runSec (p, 9.0); const auto r = p.reading();
-                char b[64]; std::snprintf (b, sizeof b, "  %.1f:%.1f", ra, r.rangeShrink()); row += b;
+                char b[64]; std::snprintf (b, sizeof b, "  %.1f:%.1f", ra, r.grPk); row += b;
             }
             std::printf ("%s\n", row.c_str());
+            for (float ra = 1.5f; ra <= 20.0f; ra += 0.5f)
+            { setP (p, pid::ratio, ra); runSec (p, 9.0); const auto s = p.currentScore(); if (s.valid && s.score > best) { best = s.score; bestR = ra; } }
+            std::printf ("    style %d: best score %.0f at ratio %.1f\n", st, best, bestR);
+            CHECK (best >= 60.0f, "1-2: a ratio passes at the advanced tolerance");
         }
         std::printf ("  sweep 1-3 (attack/release -> head-through / recovery dB), drums thr -20 ratio 4\n");
         for (int st : { 0, 2 })
