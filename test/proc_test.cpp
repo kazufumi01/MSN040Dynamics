@@ -221,6 +221,36 @@ int main()
         std::printf ("    after makeup %.1f dB: out-in %.2f dB\n", -p.levelDiffDb(), p.levelDiffDb());
     }
 
+    std::printf ("Calibration: every mission has an answer (advanced tolerance) and the start state does not pass\n");
+    for (int mi = 0; mi < 7; ++mi)
+    {
+        const auto& ms = dm::missionAt (mi);
+        for (int st = 0; st < 5; ++st)
+        {
+            DynamicsProcessor p; fresh (p, mi); p.setStyle (st); p.setLevel (2); p.setPlaying (true);
+            runSec (p, 12.0);
+            const auto s0 = p.currentScore();
+            const bool startPasses = s0.valid && s0.passed;
+            float best = 0.0f; juce::String how;
+            auto tryNow = [&] (const juce::String& d) { runSec (p, 9.0); const auto s = p.currentScore(); if (s.valid && s.score > best) { best = s.score; how = d; } };
+            if (mi == 0 || mi == 4) { for (float thr = -2.0f; thr >= -40.0f; thr -= 1.0f) { setP (p, pid::thr, thr); tryNow ("thr " + juce::String (thr, 0)); } }
+            else if (mi == 1) { for (float ra = 1.5f; ra <= 20.0f; ra += 0.5f) { setP (p, pid::ratio, ra); tryNow ("ratio " + juce::String (ra, 1)); } }
+            else if (mi == 2 || mi == 5)
+            {
+                for (float at : { 5.0f, 10.0f, 15.0f, 20.0f, 30.0f, 40.0f, 60.0f, 80.0f })
+                    for (float rel : { 40.0f, 60.0f, 80.0f, 100.0f, 150.0f, 200.0f })
+                    { setP (p, pid::attack, at); setP (p, pid::release, rel); tryNow ("attack " + juce::String (at, 0) + " release " + juce::String (rel, 0)); }
+            }
+            else
+            {   // 1-4 / 2-3: Bypass once, then Makeup = the measured level difference
+                setP (p, pid::bypass, 1.0f); runSec (p, 1.0); setP (p, pid::bypass, 0.0f); runSec (p, 12.0);
+                setP (p, pid::makeup, juce::jlimit (-12.0f, 24.0f, -p.levelDiffDb())); tryNow ("makeup " + juce::String (-p.levelDiffDb(), 1));
+            }
+            std::printf ("    %s style %d: start passes=%d, best %.0f (%s)\n", ms.code, st, (int) startPasses, best, how.toRawUTF8());
+            CHECK (! startPasses && best >= 60.0f, (juce::String (ms.code) + " style " + juce::String (st) + ": start fails, an answer passes").toRawUTF8());
+        }
+    }
+
     std::printf (fails == 0 ? "\nALL OK\n" : "\n%d FAILED\n", fails);
     return fails == 0 ? 0 : 1;
 }

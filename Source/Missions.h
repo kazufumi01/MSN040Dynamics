@@ -49,7 +49,7 @@ inline const std::array<Mission, 7>& missions()
               { "2:1 から 6:1 の間で探し、1:1 に戻して比べる。", "Search between 2:1 and 6:1 and compare with 1:1." } } } },
         { "1-3", { "Attack / Release：ドラムの頭と戻り", "Attack / Release on drums" },
           { "ドラムで Threshold −20・Ratio 4 固定。Attack でキックの頭を通し、Release で次の拍までに戻す。", "On drums with Threshold −20 and Ratio 4 fixed: let the kick head through with Attack, and recover before the next hit with Release." },
-          -20.0f, 4.0f, 6.0f, 10.0f, 150.0f, 0.0f,  false, false, false, true, true, false, true, false,
+          -20.0f, 4.0f, 6.0f, 1.0f, 400.0f, 0.0f,  false, false, false, true, true, false, true, false,
           { { M::HeadThrough, { "頭の通り（小さいほど通る）", "Head through (lower = more)" }, "", 0.25f, 0.25f, 2 }, { M::Recovery, { "次の拍での戻り残り", "Gain reduction left at the next hit" }, "dB", 0.5f, 0.5f, 2 } },
           { { { "Attack が遅いほど、頭がかかる前に通り抜けます。", "A slower Attack lets the head pass before the gain drops." },
               { "Release が長いと、次の拍までに戻りきらず、かかりっぱなしになります。", "A long Release does not recover before the next hit." },
