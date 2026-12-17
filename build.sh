@@ -14,3 +14,7 @@ cmake -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_ARCHITECTURES="$ARCH" -DDYN_COPY_AFTER_BUILD=$COPY \
   -DJUCE_PATH=$HOME/Documents/jpkplugins/JUCE
 cmake --build build --config Release -j$(sysctl -n hw.ncpu)
+# JUCE adds moduleinfo.json after signing the VST3, which breaks the seal. Re-sign (ad hoc) so DAWs accept it.
+for b in build/MSN040Dynamics_artefacts/Release/VST3/*.vst3 build/MSN040Dynamics_artefacts/Release/AU/*.component; do
+  [ -e "$b" ] && codesign --force --deep -s - "$b"
+done

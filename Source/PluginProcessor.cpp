@@ -182,8 +182,11 @@ void DynamicsProcessor::pushTrace (int n)
     const int step = std::max (1, (int) (sr * 0.010));
     auto* il = inBuf.getReadPointer (0); auto* ir = inBuf.getReadPointer (1);
     auto* ol = outBuf.getReadPointer (0); auto* orr = outBuf.getReadPointer (1);
+    const double kSlow = 1.0 - std::exp (-1.0 / (0.300 * sr)), kVu = 1.0 - std::exp (-1.0 / (0.065 * sr));
     for (int i = 0; i < n; ++i)
     {
+        const double pi = 0.5 * ((double) il[i] * il[i] + (double) ir[i] * ir[i]), po = 0.5 * ((double) ol[i] * ol[i] + (double) orr[i] * orr[i]);
+        msIn += (pi - msIn) * kSlow; msOut += (po - msOut) * kSlow; msVu += (po - msVu) * kVu; msVuIn += (pi - msVuIn) * kVu;
         accGr = std::max (accGr, grBuf[(size_t) i]);
         accIn = std::max (accIn, std::max (std::abs (il[i]), std::abs (ir[i])));
         accOut = std::max (accOut, std::max (std::abs (ol[i]), std::abs (orr[i])));
@@ -195,6 +198,8 @@ void DynamicsProcessor::pushTrace (int n)
             trCount = 0; accGr = accIn = accOut = 0.0f;
         }
     }
+    auto toDb = [] (double ms) { return ms > 1.0e-9 ? (float) (10.0 * std::log10 (ms)) : -90.0f; };
+    inRms.store (toDb (msIn)); outRms.store (toDb (msOut)); vuLevel.store (toDb (msVu)); vuInLevel.store (toDb (msVuIn));
 }
 
 void DynamicsProcessor::copyTrace (std::array<float, kTrace>& gr, std::array<float, kTrace>& in, std::array<float, kTrace>& out) const

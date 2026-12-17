@@ -88,8 +88,28 @@ public:
     bool levelDiffValid() const { return levelFilled.load() >= synth.loopLength(); }
 
     /** Message thread: the latest numbers (published by the audio thread about 10 times a second). */
-    jpk::dyn::DynMeter::Result reading() const { const juce::SpinLock::ScopedLockType sl (readLock); return lastReading; }
+    jpk::dyn::DynMeter::Result reading() const
+    {
+        jpk::dyn::DynMeter::Result r;
+        { const juce::SpinLock::ScopedLockType sl (readLock); r = lastReading; }
+        if (r.valid && ! signalInWindow()) r.valid = false;   // silence: show "—", not zeros or old numbers
+        return r;
+    }
+    /** True when the last 6 s held sound above −70 dBFS (peak). */
+    bool signalInWindow() const { for (int i = 0; i < kTrace; ++i) if (trIn[(size_t) i].load() > -70.0f) return true; return false; }
     float grNowDb() const { return grNow.load(); }
+    /** Levels for the always-on meters (dBFS). RMS: 300 ms; VU: 65 ms time constant on the output (0 VU = −18 dBFS RMS). −90 when silent. */
+    float inRmsDb() const { return inRms.load(); }
+    float outRmsDb() const { return outRms.load(); }
+    float vuDb() const { return vuLevel.load(); }
+    float vuInDb() const { return vuInLevel.load(); }
+    /** Peak (dBFS) of the newest `steps` 10 ms trace steps. */
+    float recentPeakDb (bool output, int steps = 4) const
+    {
+        float m = -90.0f; const int p = trPos.load();
+        for (int i = 1; i <= steps; ++i) { const auto k = (size_t) ((p + kTrace - i) % kTrace); m = std::max (m, (output ? trOut : trIn)[k].load()); }
+        return m;
+    }
     float effective2 (const char* id) const { return effective (id); }   // the value the audio uses (locks applied)
     float latestInputDb() const { return trIn[(size_t) ((trPos.load() + kTrace - 1) % kTrace)].load(); }
     /** Message thread: the last 6 s in 10 ms steps, oldest first. in/out: peak level dBFS, gr: largest gain reduction dB. */
@@ -119,6 +139,8 @@ private:
     mutable juce::SpinLock readLock;
     jpk::dyn::DynMeter::Result lastReading;
     std::atomic<float> grNow { 0.0f };
+    std::atomic<float> inRms { -90.0f }, outRms { -90.0f }, vuLevel { -90.0f }, vuInLevel { -90.0f };
+    double msIn = 0.0, msOut = 0.0, msVu = 0.0, msVuIn = 0.0;
     jpk::dyn::DynMeter::OnsetResult lastOnsets, onsetNow;
     StemSynth synth;
     std::vector<uint64_t> hitList;

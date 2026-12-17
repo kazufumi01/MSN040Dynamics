@@ -11,3 +11,10 @@
 ## 作業ログ（自動スナップショット・直近3件保持）
 <!-- AUTO-SNAPSHOT-START -->
 <!-- AUTO-SNAPSHOT-END -->
+
+
+## 現在地（2026-12-17 追記・Claude）
+- バージョン：0.1.20（jpk-lab-core 0.1.11）。Mac（Intel）で build・テスト ALL OK・auval 合格・導入済み（0.1.19 まで確認）。
+- 済んだこと：シリーズ配置、Pro-C 型グラフ＋縦メーター、VU 切替、質感、ダイヤル、読み取りの英語化と解説、packaging（Mac pkg/zip、Windows Actions）。
+- 未確認：Windows 実機、DAW 実機での新UI（スレッショルドのドラッグ等）、Universal ビルドの動作確認。
+- 次にやること：Windows 版の実機確認、DAW 実機、ミッションの採点許容値の調整、お手本一致型（0.2 以降）。
