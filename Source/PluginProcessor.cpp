@@ -290,7 +290,9 @@ void DynamicsProcessor::renderDemo (int n)
         synth.setVariation (styleA.load()); synth.resetPosition(); meter.reset(); lm.reset(); resetLoopLevel(); fade = 0.0f;
     }
     const bool drums = mission().drumsOnly;
-    const float scale = drums ? 0.7f : 0.5f;
+    // Demo level 2026-12-17 (average -18 / peak -6 dBFS, jpk-lab-core DemoLevel.h rule): -5 dB (all four stems) / -7 dB (drums) from the old 0.5 / 0.7.
+    // The mission thresholds in Missions.h were moved down by the same amount: change one, change the other.
+    const float scale = drums ? 0.3124f : 0.2812f;
     const float step = 1.0f / (float) (0.020 * sr), tgt = playing.load() ? 1.0f : 0.0f;
     const int len = synth.loopLength(); const long long pos0 = synth.position();
     auto* dl = demoBuf.getWritePointer (0); auto* dr = demoBuf.getWritePointer (1);

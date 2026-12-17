@@ -14,6 +14,7 @@
 
 
 ## 現在地（2026-12-17 追記・Claude）
+- 2026-12-18 追記（Claude：0.1.21・ローカルコミットのみ）：Demo を −5／−7 dB に下げ、固定しきい値・答え・ヒント文を同量ずらした（DECISIONS 参照）。test/run.sh ALL OK。auval・DAW 実機・導入は未実施、push 未承認。
 - バージョン：0.1.20（jpk-lab-core 0.1.11）。Mac（Intel）で build・テスト ALL OK・auval 合格・導入済み（0.1.19 まで確認）。
 - 済んだこと：シリーズ配置、Pro-C 型グラフ＋縦メーター、VU 切替、質感、ダイヤル、読み取りの英語化と解説、packaging（Mac pkg/zip、Windows Actions）。
 - 未確認：Windows 実機、DAW 実機での新UI（スレッショルドのドラッグ等）、Universal ビルドの動作確認。
