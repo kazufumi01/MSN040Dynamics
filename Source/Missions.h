@@ -85,5 +85,18 @@ inline const std::array<Mission, 7>& missions()
     } };
     return t;
 }
+// "Reveal": a worked answer range (measured on the five demo loops in stage 5; differs a little by style)
+inline Text answerAt (int i)
+{
+    static const Text a[7] {
+        { "例：Threshold は −16〜−18 dB あたり。", "Example: Threshold around −16 to −18 dB." },
+        { "例：Ratio は 4〜8 あたり（スタイルで変わります）。", "Example: Ratio around 4 to 8 (it varies with the style)." },
+        { "例：Attack 20〜80 ms、Release 40〜80 ms。", "Example: Attack 20 to 80 ms, Release 40 to 80 ms." },
+        { "例：Makeup は約 6 dB（GR の平均あたり）。", "Example: Makeup about 6 dB (near the average GR)." },
+        { "例：Threshold は −12〜−15 dB。", "Example: Threshold −12 to −15 dB." },
+        { "例：Attack 20〜60 ms、Release 100〜200 ms。", "Example: Attack 20 to 60 ms, Release 100 to 200 ms." },
+        { "例：Makeup は約 1 dB。", "Example: Makeup about 1 dB." } };
+    return a[(size_t) juce::jlimit (0, 6, i)];
+}
 inline const Mission& missionAt (int i) { return missions()[(size_t) juce::jlimit (0, (int) missions().size() - 1, i)]; }
 }

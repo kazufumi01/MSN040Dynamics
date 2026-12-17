@@ -76,6 +76,10 @@ public:
     jpk::lab::ScoreResult currentScore() const;  // from what is measured now
     void judge();                                // takes the snapshot shown in the result window
     jpk::lab::ScoreResult judged; bool hasJudged = false;
+    bool judgedStale = false, revealed = false;
+    double judgePendingAt = 0.0, lastToolChange = 0.0;   // ms (Time::getMillisecondCounterHiRes)
+    bool isLiveScore() const { return (bool) uiState.getProperty ("liveScore", false); }
+    void setLiveScore (bool b) { uiState.setProperty ("liveScore", b, nullptr); }
     jpk::lab::HintLadder hints;
     void openHint();
     jpk::lab::Progress& getProgress() { return progress; }

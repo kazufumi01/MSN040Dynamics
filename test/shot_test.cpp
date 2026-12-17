@@ -18,7 +18,7 @@ static void run (DynamicsProcessor& p, double sec)
 static void setP (DynamicsProcessor& p, const char* id, float v) { auto* q = p.apvts.getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); }
 static void shot (DynamicsProcessor& p, const juce::File& f)
 {
-    DynamicsEditor ed (p); ed.setBounds (0, 0, DynamicsEditor::kW, DynamicsEditor::kH);
+    DynamicsEditor ed (p); ed.setBounds (0, 0, DynamicsView::kW, DynamicsView::kH);
     ed.tickForSnapshot();
     auto img = ed.createComponentSnapshot (ed.getLocalBounds(), true, 2.0f);
     f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);

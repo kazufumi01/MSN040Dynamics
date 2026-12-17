@@ -234,7 +234,7 @@ void DynamicsProcessor::resetTools()
     put (pid::thr, m.thr); put (pid::ratio, m.ratio); put (pid::knee, m.knee);
     put (pid::attack, m.attack); put (pid::release, m.release); put (pid::makeup, m.makeup);
     if (auto* q = apvts.getParameter (pid::bypass)) q->setValueNotifyingHost (0.0f);
-    hints.reset(); hasJudged = false; bypassUsed = false; resetPending = true;
+    hints.reset(); hasJudged = judgedStale = revealed = false; judgePendingAt = 0.0; bypassUsed = false; resetPending = true;
 }
 
 void DynamicsProcessor::setMode (jpk::lab::Mode m)
@@ -351,7 +351,10 @@ jpk::lab::ScoreResult DynamicsProcessor::currentScore() const
 
 void DynamicsProcessor::judge()
 {
-    judged = currentScore(); hasJudged = true;
+    const auto sc = currentScore();
+    judgePendingAt = 0.0;
+    if (! sc.valid) { hasJudged = false; return; }
+    judged = sc; hasJudged = true; judgedStale = false;
     if (judged.valid && judged.passed) progress.markPassed (mission().code);
 }
 
