@@ -23,3 +23,4 @@
 - 2026-12-17 VST3 は JUCE が署名後に moduleinfo.json を足して封印が壊れるため、build.sh で再署名（アドホック）する。
 - 2026-12-17 配布は PanWidthLab と同じ構成（Mac pkg/zip、Windows は Actions で exe/zip）。Windows・Ableton 実機は未検証と明記。
 | 2026-12-18 | v0.1.21：Demo 出力を −5 dB（4ステム 0.5→0.2812）／−7 dB（ドラム 0.7→0.3124）に下げ、ミッションの固定しきい値と答えの文章を同じ分だけ下げた（1-2 −18→−23、1-3 −20→−27、1-4 −24→−29、2-2/2-3 −14→−21、答え 1-1 −21〜−23・2-1 −20〜−22）。ピーク 全部入り −6.4／ドラム −6.3 dBFS（実測） | Demo が大きすぎ、ドラムは 0 dBFS を超えていた。ピーク −6 dBFS 以下・平均 −18 dBFS 以下の共通ルール（core DemoLevel.h） | 出力側だけ下げる：メーター表示と実際の音量がずれる |
+- 2026-12-18：Flat Instrument 画面へ移行（部品＝jpk-lab-core JpkFlat.h、仕様＝_design/jpk-component-spec-v1.md）。ヘルプは HelpBubble で全操作ラベルに出す（JA/EN・HELP 切替に従う）。旧画面は backups/flat_20261218 に退避。
