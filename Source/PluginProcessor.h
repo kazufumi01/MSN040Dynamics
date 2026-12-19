@@ -70,7 +70,14 @@ public:
     int getLevel() const { return jpk::lab::clampLevel ((int) uiState.getProperty ("level", 0)); }
     void setLevel (int l) { uiState.setProperty ("level", jpk::lab::clampLevel (l), nullptr); hasJudged = false; }
     bool isPlaying() const { return playing.load(); }
-    void setPlaying (bool p) { if (p && ! playing.load()) restartDemo = true; playing = p; }
+    // SOURCE (Lessons): DEMO = the built-in loop, TRACK = the DAW input. AUTO: when the host starts playing, the demo stops and TRACK is used.
+    // The host play state comes from AudioPlayHead::getPosition()->getIsPlaying(). Not verified in Ableton Live yet.
+    bool isTrackSource() const { return trackSrc.load(); }
+    void setTrackSource (bool t) { if (t) playing = false; trackSrc = t; hasJudged = false; }
+    bool isAutoSource() const { return autoSrc.load(); }
+    void setAutoSource (bool a) { autoSrc = a; uiState.setProperty ("autoSrc", a, nullptr); }
+    bool isHostPlaying() const { return hostPlaying.load(); }
+    void setPlaying (bool p) { if (p) trackSrc = false; if (p && ! playing.load()) restartDemo = true; playing = p; }   // pressing PLAY means DEMO
     const dm::Mission& mission() const { return dm::missionAt (getMission()); }
     bool toolFree (const char* id) const;        // false = locked by the mission (Lessons only)
     jpk::lab::ScoreResult currentScore() const;  // from what is measured now
@@ -144,6 +151,7 @@ private:
     jpk::dyn::DynMeter::OnsetResult lastOnsets, onsetNow;
     StemSynth synth;
     std::vector<uint64_t> hitList;
+    std::atomic<bool> trackSrc { false }, autoSrc { true }, hostPlaying { false }, hostWasPlaying { false };
     std::atomic<bool> playing { false }, restartDemo { false }, bypassUsed { false }, resetPending { false };
     float fade = 0.0f;
     std::array<std::atomic<float>, kTrace> trGr, trIn, trOut;

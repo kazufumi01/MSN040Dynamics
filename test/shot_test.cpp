@@ -16,10 +16,11 @@ static void run (DynamicsProcessor& p, double sec)
     }
 }
 static void setP (DynamicsProcessor& p, const char* id, float v) { auto* q = p.apvts.getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); }
-static void shot (DynamicsProcessor& p, const juce::File& f)
+static void shot (DynamicsProcessor& p, const juce::File& f, int help = -1)
 {
     DynamicsEditor ed (p); ed.setBounds (0, 0, DynamicsView::kW, DynamicsView::kH);
     ed.tickForSnapshot();
+    if (help >= 0) ed.previewHelp (help);
     auto img = ed.createComponentSnapshot (ed.getLocalBounds(), true, 2.0f);
     f.deleteFile(); juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
 }
@@ -42,6 +43,7 @@ int main (int argc, char** argv)
         p.setMode (jpk::lab::Mode::Lessons); p.setMission (4); p.setLevel (1); p.setPlaying (true);
         setP (p, pid::thr, -14.0f); run (p, 9.0); p.judge(); p.openHint(); p.openHint();
         shot (p, dir.getChildFile ("lesson_2-1.png"));
+        shot (p, dir.getChildFile ("help_match.png"), 1); shot (p, dir.getChildFile ("help_curve.png"), 0); p.setJapanese (false); shot (p, dir.getChildFile ("help_knob_en.png"), 2); p.setJapanese (true);
         p.setMission (2); setP (p, pid::attack, 20.0f); setP (p, pid::release, 80.0f); run (p, 9.0);
         shot (p, dir.getChildFile ("lesson_1-3.png"));
     }

@@ -98,5 +98,46 @@ inline Text answerAt (int i)
         { "例：Makeup は約 1 dB。", "Example: Makeup about 1 dB." } };
     return a[(size_t) juce::jlimit (0, 6, i)];
 }
+// Flat Instrument: one line per step (** = bold: the control name), and the English short name for the lesson selector.
+struct Steps { std::array<Text, 4> s; };
+inline const Steps& stepsAt (int i)
+{
+    static const Steps t[7] {
+        { { { { "**Ratio 3・Attack 10・Release 150** は固定", "**Ratio 3 · Attack 10 · Release 150** fixed" },
+               { "**Threshold** だけを動かす", "Move **Threshold** only" },
+               { "大きい所の **GR** を約 4.5 dB に", "Bring the loud parts' **GR** to about 4.5 dB" },
+               { "**JUDGE** を押す", "Press **JUDGE**" } } } },
+        { { { { "**Threshold −23** は固定", "**Threshold −23** fixed" },
+               { "**Ratio** だけを動かす", "Move **Ratio** only" },
+               { "大きい所の **GR** を約 6 dB に", "Bring the loud parts' **GR** to about 6 dB" },
+               { "**JUDGE** を押す", "Press **JUDGE**" } } } },
+        { { { { "**Threshold −27・Ratio 4** は固定（ドラム）", "**Threshold −27 · Ratio 4** fixed (drums)" },
+               { "**Attack** でキックの頭を通す", "**Attack** lets the kick head through" },
+               { "**Release** で次の拍までに戻す", "**Release** recovers by the next hit" },
+               { "**JUDGE** を押す", "Press **JUDGE**" } } } },
+        { { { { "かかり方は **固定**", "The compression is **fixed**" },
+               { "**MAKEUP** で出力を入力に合わせる", "Match output to input with **MAKEUP**" },
+               { "**BYPASS** と聴き比べる", "Compare with **BYPASS**" },
+               { "**JUDGE** を押す", "Press **JUDGE**" } } } },
+        { { { { "**Ratio 4・Attack 30・Release 100** は固定", "**Ratio 4 · Attack 30 · Release 100** fixed" },
+               { "**Threshold** だけを動かす", "Move **Threshold** only" },
+               { "**GR** を 1〜3 dB にする", "Bring **GR** to 1-3 dB" },
+               { "**JUDGE** を押す", "Press **JUDGE**" } } } },
+        { { { { "**Threshold −21** は固定", "**Threshold −21** fixed" },
+               { "**Attack** で頭を通す", "**Attack** lets the head through" },
+               { "**Release** で戻し、**GR** は 1〜3 dB", "**Release** recovers; keep **GR** at 1-3 dB" },
+               { "**JUDGE** を押す", "Press **JUDGE**" } } } },
+        { { { { "かかり方は **固定**", "The compression is **fixed**" },
+               { "**MAKEUP** で音量を合わせる", "Match the level with **MAKEUP**" },
+               { "**BYPASS** と聴き比べる", "Compare with **BYPASS**" },
+               { "**JUDGE** を押す", "Press **JUDGE**" } } } }
+    };
+    return t[juce::jlimit (0, 6, i)];
+}
+inline const char* shortName (int i)
+{
+    static const char* n[7] { "THRESHOLD / WHERE IT STARTS", "RATIO / HOW HARD", "ATTACK RELEASE / DRUMS", "MAKEUP / LEVEL MATCH", "DRUM BUS / THRESHOLD", "DRUM BUS / ATTACK RELEASE", "DRUM BUS / MAKEUP" };
+    return n[juce::jlimit (0, 6, i)];
+}
 inline const Mission& missionAt (int i) { return missions()[(size_t) juce::jlimit (0, (int) missions().size() - 1, i)]; }
 }

@@ -110,7 +110,15 @@ void DynamicsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         return;
 
     const bool lessons = ! isMyMix();
-    if (lessons)
+    {   // host transport (AUTO): the host starts playing -> stop the demo and listen to the track
+        bool hp = false;
+        if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) hp = pos->getIsPlaying();
+        hostPlaying = hp;
+        if (hp && ! hostWasPlaying.load() && lessons && autoSrc.load()) { playing = false; trackSrc = true; }
+        hostWasPlaying = hp;
+    }
+    const bool useDemo = lessons && ! trackSrc.load();
+    if (useDemo)
     {
         renderDemo (n);   // Lessons: the built-in demo loop replaces the input
         if (! playing.load() && fade <= 0.0f) { buffer.clear(); return; }
@@ -424,7 +432,8 @@ void DynamicsProcessor::setStateInformation (const void* data, int size)
     // My Mix is what a DAW session opens in (also when it was saved in Lessons: your values come back from the snapshot).
     const auto startMode = jpk::lab::ModePrefs::startMode (wrapperType == wrapperType_Standalone);
     modeA = (int) startMode; uiState.setProperty ("mode", (int) startMode, nullptr);
-    compareHeld = false; playing = false;
+    compareHeld = false; playing = false; trackSrc = false;
+    autoSrc = (bool) uiState.getProperty ("autoSrc", true);
     missionA = juce::jlimit (0, 6, (int) uiState.getProperty ("mission", 0));
     styleA = juce::jlimit (0, StemSynth::kNumVariations - 1, (int) uiState.getProperty ("style", 0));
     if (startMode == jpk::lab::Mode::MyMix) jpk::lab::MyMixSnapshot::restore (apvts, uiState);
