@@ -92,7 +92,7 @@ private:
     jpk::flat::HelpBubble help;
 
     bool curveShown = true, helpOn = true;
-    int vuSrc = 1;   // vuSrc: 0 IN, 1 OUT, 2 GR
+    int vuSrc = 2;   // vuSrc: 0 IN, 1 OUT, 2 GR (starts on GR)
     std::vector<std::pair<juce::Rectangle<int>, juce::String>> helpCells;
     float vuShown = -72.0f, vuGr = 0.0f;
 

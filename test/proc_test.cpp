@@ -28,9 +28,12 @@ int main()
     const double fs = 48000.0;
     juce::MidiBuffer midi;
 
-    std::printf ("T1 defaults are bit exact\n");
+    std::printf ("T1 ratio 1:1 is bit exact\n");
     {
         DynamicsProcessor p; p.setPlayConfigDetails (2, 2, fs, 256); p.prepareToPlay (fs, 256);
+        CHECK (std::abs (p.apvts.getRawParameterValue (pid::ratio)->load() - 4.0f) < 0.05f
+            && std::abs (p.apvts.getRawParameterValue (pid::thr)->load() + 16.0f) < 0.05f, "a new My Mix instance starts compressing (4:1, -16 dB)");
+        setP (p, pid::ratio, 1.0f);
         auto in = noise (256 * 40, 0.5f, 1); auto out = in;
         bool same = true;
         for (int pos = 0; pos < in.getNumSamples(); pos += 256)
